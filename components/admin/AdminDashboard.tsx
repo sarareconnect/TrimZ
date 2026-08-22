@@ -9,12 +9,27 @@ interface ShopRow {
   slug: string;
   pin: string;
   instagram_link: string | null;
+  subscription_started_at: string | null;
+  subscription_expires_at: string | null;
+  subscription_months: number;
+  payment_status: string;
+  notes: string | null;
 }
 
 interface CreatedShop { shopName: string; slug: string; pin: string; }
 
 function toSlug(name: string): string {
   return name.toLowerCase().trim().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
+}
+
+function today() { return new Date().toISOString().slice(0, 10); }
+function dateOnly(value: string | null) { return value ? value.slice(0, 10) : today(); }
+function shopStatus(expiresAt: string | null) {
+  if (!expiresAt) return { label: 'No expiry', tone: 'bg-gray-100 text-gray-600' };
+  const days = Math.ceil((new Date(expiresAt).getTime() - Date.now()) / 86400000);
+  if (days < 0) return { label: 'Expired', tone: 'bg-red-100 text-red-700' };
+  if (days <= 30) return { label: `${days}d left`, tone: 'bg-amber-100 text-amber-700' };
+  return { label: 'Active', tone: 'bg-green-100 text-green-700' };
 }
 
 /* ── Icons ─────────────────────────────────────────────────── */
@@ -27,16 +42,29 @@ function EditIcon() {
   );
 }
 
+function TrashIcon() {
+  return (
+    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3m-9 0h14" />
+    </svg>
+  );
+}
+
 /* ── Shared form fields ─────────────────────────────────────── */
 function ShopForm({
   shopName, slug, instagram,
+  months, startedAt, paymentStatus, notes,
   onNameChange, onSlugChange, onInstagramChange,
+  onMonthsChange, onStartedAtChange, onPaymentStatusChange, onNotesChange,
   onSubmit, loading, error, submitLabel,
 }: {
-  shopName: string; slug: string; instagram: string;
+  shopName: string; slug: string; instagram: string; months: number; startedAt: string;
+  paymentStatus: string; notes: string;
   onNameChange: (v: string) => void;
   onSlugChange: (v: string) => void;
   onInstagramChange: (v: string) => void;
+  onMonthsChange: (v: number) => void; onStartedAtChange: (v: string) => void;
+  onPaymentStatusChange: (v: string) => void; onNotesChange: (v: string) => void;
   onSubmit: (e: React.FormEvent) => void;
   loading: boolean; error: string; submitLabel: string;
 }) {
@@ -48,6 +76,32 @@ function ShopForm({
           placeholder="e.g. The Fade Factory"
           className="w-full border-2 border-black rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-black"
           required />
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">Start Date</label>
+          <input type="date" value={startedAt} onChange={(e) => onStartedAtChange(e.target.value)}
+            className="w-full border-2 border-gray-200 rounded-xl px-3 py-3 text-sm focus:outline-none focus:border-black" required />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">Months</label>
+          <input type="number" min={1} max={120} step={1} value={months}
+            onChange={(e) => onMonthsChange(Math.max(1, Math.min(120, Number(e.target.value) || 1)))}
+            className="w-full border-2 border-gray-200 rounded-xl px-3 py-3 text-sm focus:outline-none focus:border-black" required />
+        </div>
+      </div>
+      <div>
+        <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">Payment Status</label>
+        <select value={paymentStatus} onChange={(e) => onPaymentStatusChange(e.target.value)}
+          className="w-full border-2 border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-black">
+          <option value="paid">Paid</option><option value="pending">Pending</option><option value="unpaid">Unpaid</option>
+        </select>
+      </div>
+      <div>
+        <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">Private Notes</label>
+        <textarea value={notes} onChange={(e) => onNotesChange(e.target.value)} rows={2}
+          placeholder="Payment or customer notes"
+          className="w-full border-2 border-gray-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-black resize-none" />
       </div>
       <div>
         <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">Slug URL *</label>
@@ -82,13 +136,19 @@ function ShopForm({
 /* ── Main component ─────────────────────────────────────────── */
 export default function AdminDashboard() {
   const [shopList, setShopList] = useState<ShopRow[]>([]);
+  const [filter, setFilter] = useState('all');
   const [loadingList, setLoadingList] = useState(true);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   /* create */
   const [showCreate, setShowCreate] = useState(false);
   const [cName, setCName] = useState('');
   const [cSlug, setCSlug] = useState('');
   const [cInsta, setCInsta] = useState('');
+  const [cMonths, setCMonths] = useState(1);
+  const [cStartedAt, setCStartedAt] = useState(today());
+  const [cPaymentStatus, setCPaymentStatus] = useState('paid');
+  const [cNotes, setCNotes] = useState('');
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState('');
   const [created, setCreated] = useState<CreatedShop | null>(null);
@@ -98,6 +158,10 @@ export default function AdminDashboard() {
   const [eName, setEName] = useState('');
   const [eSlug, setESlug] = useState('');
   const [eInsta, setEInsta] = useState('');
+  const [eMonths, setEMonths] = useState(1);
+  const [eStartedAt, setEStartedAt] = useState(today());
+  const [ePaymentStatus, setEPaymentStatus] = useState('paid');
+  const [eNotes, setENotes] = useState('');
   const [editing, setEditing] = useState(false);
   const [editError, setEditError] = useState('');
 
@@ -111,6 +175,18 @@ export default function AdminDashboard() {
 
   useEffect(() => { loadShops(); }, [loadShops]);
 
+  const visibleShops = shopList.filter((shop) => {
+    if (filter === 'unpaid') return shop.payment_status !== 'paid';
+    if (filter === 'expired') return shop.subscription_expires_at !== null && new Date(shop.subscription_expires_at) <= new Date();
+    if (filter === 'expiring') {
+      if (!shop.subscription_expires_at) return false;
+      const days = (new Date(shop.subscription_expires_at).getTime() - Date.now()) / 86400000;
+      return days >= 0 && days <= 30;
+    }
+    if (filter === 'active') return !shop.subscription_expires_at || new Date(shop.subscription_expires_at) > new Date();
+    return true;
+  });
+
   /* ── Create ── */
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -118,12 +194,15 @@ export default function AdminDashboard() {
     const res = await fetch('/api/admin/shops', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ shop_name: cName, slug: cSlug, instagram_link: cInsta || null }),
+      body: JSON.stringify({ shop_name: cName, slug: cSlug, instagram_link: cInsta || null,
+        subscription_months: cMonths, subscription_started_at: cStartedAt,
+        payment_status: cPaymentStatus, notes: cNotes }),
     });
     const data = await res.json() as { shop?: ShopRow & { shop_name: string }; error?: string };
     if (res.ok && data.shop) {
       setCreated({ shopName: data.shop.shop_name, slug: data.shop.slug, pin: data.shop.pin });
-      setCName(''); setCSlug(''); setCInsta('');
+      setCName(''); setCSlug(''); setCInsta(''); setCMonths(1); setCStartedAt(today());
+      setCPaymentStatus('paid'); setCNotes('');
       setShowCreate(false);
       loadShops();
     } else {
@@ -135,7 +214,9 @@ export default function AdminDashboard() {
   /* ── Edit ── */
   const openEdit = (shop: ShopRow) => {
     setEditShop(shop); setEName(shop.shop_name);
-    setESlug(shop.slug); setEInsta(shop.instagram_link ?? ''); setEditError('');
+    setESlug(shop.slug); setEInsta(shop.instagram_link ?? ''); setEMonths(shop.subscription_months || 1);
+    setEStartedAt(dateOnly(shop.subscription_started_at)); setEPaymentStatus(shop.payment_status || 'paid');
+    setENotes(shop.notes ?? ''); setEditError('');
   };
 
   const handleEdit = async (e: React.FormEvent) => {
@@ -145,12 +226,22 @@ export default function AdminDashboard() {
     const res = await fetch(`/api/admin/shops/${editShop.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ shop_name: eName, slug: eSlug, instagram_link: eInsta || null }),
+      body: JSON.stringify({ shop_name: eName, slug: eSlug, instagram_link: eInsta || null,
+        subscription_months: eMonths, subscription_started_at: eStartedAt,
+        payment_status: ePaymentStatus, notes: eNotes }),
     });
     const data = await res.json() as { error?: string };
     if (res.ok) { setEditShop(null); loadShops(); }
     else { setEditError(data.error ?? 'Failed to update shop.'); }
     setEditing(false);
+  };
+
+  const handleDelete = async (shop: ShopRow) => {
+    if (!window.confirm(`Delete ${shop.shop_name}? This permanently removes the shop and its subscription record.`)) return;
+    setDeletingId(shop.id);
+    const res = await fetch(`/api/admin/shops/${shop.id}`, { method: 'DELETE' });
+    if (res.ok) await loadShops();
+    setDeletingId(null);
   };
 
   return (
@@ -175,6 +266,14 @@ export default function AdminDashboard() {
         <p className="text-xs font-semibold text-gray-400 uppercase tracking-widest mb-3">
           All Shops {!loadingList && `(${shopList.length})`}
         </p>
+        <div className="flex gap-2 overflow-x-auto pb-4">
+          {[['all', 'All'], ['active', 'Active'], ['expiring', 'Expiring'], ['expired', 'Expired'], ['unpaid', 'Unpaid']].map(([value, label]) => (
+            <button key={value} onClick={() => setFilter(value)}
+              className={`whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-semibold flex-shrink-0 ${filter === value ? 'bg-black text-white border-black' : 'bg-white border-gray-200 text-gray-500'}`}>
+              {label}
+            </button>
+          ))}
+        </div>
 
         {loadingList ? (
           <div className="space-y-3">
@@ -182,14 +281,14 @@ export default function AdminDashboard() {
               <div key={i} className="bg-white rounded-2xl h-20 animate-pulse border border-gray-100" />
             ))}
           </div>
-        ) : shopList.length === 0 ? (
+        ) : visibleShops.length === 0 ? (
           <div className="bg-white rounded-2xl p-8 text-center border border-gray-100">
             <p className="text-gray-400 text-sm">No shops yet.</p>
             <p className="text-gray-400 text-xs mt-1">Create your first shop below.</p>
           </div>
         ) : (
           <div className="space-y-3">
-            {shopList.map((shop) => (
+            {visibleShops.map((shop) => (
               <div key={shop.id}
                 className="bg-white rounded-2xl px-4 py-4 flex items-center justify-between border border-gray-100 shadow-sm">
                 <div className="min-w-0">
@@ -205,11 +304,24 @@ export default function AdminDashboard() {
                       <span className="text-xs text-blue-500 truncate max-w-[120px]">Instagram ↗</span>
                     )}
                   </div>
+                  <div className="flex items-center gap-2 mt-2">
+                    <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${shopStatus(shop.subscription_expires_at).tone}`}>
+                      {shopStatus(shop.subscription_expires_at).label}
+                    </span>
+                    <span className="text-[11px] text-gray-400 capitalize">{shop.payment_status || 'paid'}</span>
+                    {shop.subscription_expires_at && <span className="text-[11px] text-gray-400">until {dateOnly(shop.subscription_expires_at)}</span>}
+                  </div>
                 </div>
-                <button onClick={() => openEdit(shop)}
-                  className="ml-3 flex-shrink-0 w-9 h-9 flex items-center justify-center rounded-full border-2 border-gray-200 hover:border-black hover:bg-black hover:text-white transition-all">
-                  <EditIcon />
-                </button>
+                <div className="ml-3 flex-shrink-0 flex gap-2">
+                  <button onClick={() => openEdit(shop)} aria-label={`Edit ${shop.shop_name}`}
+                    className="w-9 h-9 flex items-center justify-center rounded-full border-2 border-gray-200 hover:border-black hover:bg-black hover:text-white transition-all">
+                    <EditIcon />
+                  </button>
+                  <button onClick={() => handleDelete(shop)} disabled={deletingId === shop.id} aria-label={`Delete ${shop.shop_name}`}
+                    className="w-9 h-9 flex items-center justify-center rounded-full border-2 border-red-100 text-red-500 hover:border-red-500 hover:bg-red-500 hover:text-white disabled:opacity-40 transition-all">
+                    {deletingId === shop.id ? '…' : <TrashIcon />}
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -238,8 +350,10 @@ export default function AdminDashboard() {
             </div>
             <ShopForm
               shopName={cName} slug={cSlug} instagram={cInsta}
+              months={cMonths} startedAt={cStartedAt} paymentStatus={cPaymentStatus} notes={cNotes}
               onNameChange={(v) => { setCName(v); setCSlug(toSlug(v)); }}
-              onSlugChange={setCSlug} onInstagramChange={setCInsta}
+              onSlugChange={setCSlug} onInstagramChange={setCInsta} onMonthsChange={setCMonths}
+              onStartedAtChange={setCStartedAt} onPaymentStatusChange={setCPaymentStatus} onNotesChange={setCNotes}
               onSubmit={handleCreate} loading={creating}
               error={createError} submitLabel="Create Shop & Generate PIN"
             />
@@ -264,7 +378,9 @@ export default function AdminDashboard() {
             </div>
             <ShopForm
               shopName={eName} slug={eSlug} instagram={eInsta}
-              onNameChange={setEName} onSlugChange={setESlug} onInstagramChange={setEInsta}
+              months={eMonths} startedAt={eStartedAt} paymentStatus={ePaymentStatus} notes={eNotes}
+              onNameChange={setEName} onSlugChange={setESlug} onInstagramChange={setEInsta} onMonthsChange={setEMonths}
+              onStartedAtChange={setEStartedAt} onPaymentStatusChange={setEPaymentStatus} onNotesChange={setENotes}
               onSubmit={handleEdit} loading={editing}
               error={editError} submitLabel="Save Changes"
             />

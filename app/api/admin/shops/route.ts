@@ -36,6 +36,10 @@ export async function POST(request: Request) {
     shop_name?: unknown;
     slug?: unknown;
     instagram_link?: unknown;
+    subscription_months?: unknown;
+    subscription_started_at?: unknown;
+    payment_status?: unknown;
+    notes?: unknown;
   };
 
   const shopName = typeof body.shop_name === 'string' ? body.shop_name.trim() : '';
@@ -44,6 +48,19 @@ export async function POST(request: Request) {
     typeof body.instagram_link === 'string' && body.instagram_link.trim()
       ? body.instagram_link.trim()
       : null;
+  const months = typeof body.subscription_months === 'number' && Number.isInteger(body.subscription_months)
+    ? body.subscription_months : 1;
+  const startedAt = typeof body.subscription_started_at === 'string' && body.subscription_started_at
+    ? new Date(`${body.subscription_started_at}T00:00:00.000Z`) : new Date();
+  const paymentStatus = body.payment_status === 'unpaid' || body.payment_status === 'pending' ? body.payment_status : 'paid';
+  const notes = typeof body.notes === 'string' && body.notes.trim() ? body.notes.trim() : null;
+
+  if (months < 1 || months > 120 || Number.isNaN(startedAt.getTime())) {
+    return NextResponse.json({ error: 'Subscription duration or start date is invalid' }, { status: 400 });
+  }
+
+  const expiresAt = new Date(startedAt);
+  expiresAt.setUTCMonth(expiresAt.getUTCMonth() + months);
 
   if (!shopName || !slug) {
     return NextResponse.json({ error: 'shop_name and slug are required' }, { status: 400 });
@@ -62,7 +79,9 @@ export async function POST(request: Request) {
     const db = getDb();
   const result = await db
       .insert(shops)
-      .values({ shop_name: shopName, slug, pin, instagram_link: instagramLink })
+      .values({ shop_name: shopName, slug, pin, instagram_link: instagramLink,
+        subscription_started_at: startedAt, subscription_expires_at: expiresAt,
+        subscription_months: months, payment_status: paymentStatus, notes })
       .returning();
 
     return NextResponse.json({ shop: result[0] }, { status: 201 });

@@ -25,6 +25,10 @@ export async function POST(
     return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
   }
 
+  if (shop[0].subscription_expires_at && shop[0].subscription_expires_at <= new Date()) {
+    return NextResponse.json({ error: 'This consultation page is unavailable' }, { status: 410 });
+  }
+
   if (shop[0].pin !== body.pin.trim().toUpperCase()) {
     return NextResponse.json({ error: 'Incorrect PIN' }, { status: 401 });
   }
