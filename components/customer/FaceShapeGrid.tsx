@@ -11,7 +11,7 @@ interface FaceShapeGridProps {
 
 export default function FaceShapeGrid({ shopName, onSelect }: FaceShapeGridProps) {
   return (
-    <div className="min-h-screen bg-white flex flex-col">
+    <div className="min-h-dvh bg-white flex flex-col">
       {/* Header */}
       <div className="bg-white border-b border-gray-100 shadow-sm">
         <div className="flex items-center justify-between px-5 py-4">

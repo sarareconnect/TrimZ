@@ -10,7 +10,7 @@ export default async function AdminPage() {
   const isAuthenticated = session?.value === 'authenticated';
 
   return (
-    <main className="max-w-md mx-auto min-h-screen bg-white shadow-xl">
+    <main className="max-w-md mx-auto min-h-dvh bg-white shadow-xl">
       {isAuthenticated ? <AdminDashboard /> : <AdminAuth />}
     </main>
   );

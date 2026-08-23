@@ -25,14 +25,14 @@ export default async function SlugPage({ params }: SlugPageProps) {
 
   if (shop[0].subscription_expires_at && shop[0].subscription_expires_at <= new Date()) {
     return (
-      <main className="max-w-md mx-auto min-h-screen bg-white shadow-xl">
+      <main className="max-w-md mx-auto min-h-dvh bg-white shadow-xl">
         <ExpiredShop shopName={shop[0].shop_name} />
       </main>
     );
   }
 
   return (
-    <main className="max-w-md mx-auto min-h-screen bg-white shadow-xl">
+    <main className="max-w-md mx-auto min-h-dvh bg-white shadow-xl">
       <CustomerApp shopName={shop[0].shop_name} slug={slug} />
     </main>
   );

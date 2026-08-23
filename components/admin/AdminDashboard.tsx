@@ -245,7 +245,7 @@ export default function AdminDashboard() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-28">
+    <div className="min-h-dvh bg-gray-50 pb-28">
 
       {/* ── Top Header ── */}
       <div className="bg-white border-b border-gray-100 shadow-sm sticky top-0 z-10">

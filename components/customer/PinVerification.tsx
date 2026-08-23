@@ -3,10 +3,16 @@
 import { useState, useRef } from 'react';
 import Image from 'next/image';
 
-interface PinVerificationProps {
+interface ResolvedShop {
   slug: string;
   shopName: string;
-  onVerified: () => void;
+}
+
+interface PinVerificationProps {
+  /** When provided, verifies against this specific shop; otherwise looks up any shop by PIN. */
+  slug?: string;
+  shopName?: string;
+  onVerified: (shop?: ResolvedShop) => void;
 }
 
 export default function PinVerification({ slug, shopName, onVerified }: PinVerificationProps) {
@@ -19,14 +25,16 @@ export default function PinVerification({ slug, shopName, onVerified }: PinVerif
     setLoading(true);
     setError('');
 
-    const res = await fetch(`/api/shops/${slug}/verify`, {
+    const endpoint = slug ? `/api/shops/${slug}/verify` : '/api/shops/verify-pin';
+    const res = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ pin }),
     });
 
     if (res.ok) {
-      onVerified();
+      const data = slug ? undefined : (await res.json() as { slug: string; shop_name: string });
+      onVerified(data ? { slug: data.slug, shopName: data.shop_name } : undefined);
     } else {
       setError('Incorrect PIN. Please try again.');
       setDigits(['', '', '', '']);
@@ -68,7 +76,7 @@ export default function PinVerification({ slug, shopName, onVerified }: PinVerif
   /* ── Verifying overlay ── */
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen bg-white gap-6">
+      <div className="flex flex-col items-center justify-center min-h-dvh bg-white gap-6">
         <div className="relative w-20 h-20">
           <div className="absolute inset-0 rounded-full border-4 border-gray-100" />
           <div className="absolute inset-0 rounded-full border-4 border-black border-t-transparent animate-spin" />
@@ -85,7 +93,7 @@ export default function PinVerification({ slug, shopName, onVerified }: PinVerif
   }
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen p-8 bg-white">
+    <div className="flex flex-col items-center justify-center min-h-dvh p-8 bg-white">
       <div className="mb-6 w-[88px] h-[88px] rounded-full overflow-hidden border-2 border-black">
         <Image
           src="/assets/logo.jpeg"
@@ -97,7 +105,7 @@ export default function PinVerification({ slug, shopName, onVerified }: PinVerif
       </div>
 
       <h1 className="text-2xl font-bold mb-1 text-center">
-        Welcome to {shopName}
+        {shopName ? `Welcome to ${shopName}` : 'Welcome'}
       </h1>
       <p className="text-gray-500 text-sm text-center mb-10">
         Enter the 4-character PIN from your stylist

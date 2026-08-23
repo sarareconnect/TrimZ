@@ -65,7 +65,7 @@ export default function HairstyleCarousel({ faceShape, shopName, onBack }: Hairs
   };
 
   return (
-    <div className="flex flex-col h-screen bg-white overflow-hidden">
+    <div className="flex flex-col h-dvh bg-white overflow-hidden">
 
       {/* ── Header ── */}
       <div className="bg-white shadow-sm flex-shrink-0">

@@ -18,7 +18,7 @@ export default function SplashScreen({ shopName }: SplashScreenProps) {
 
   return (
     <div
-      className={`flex flex-col items-center justify-center min-h-screen bg-black transition-opacity duration-500 ${
+      className={`flex flex-col items-center justify-center min-h-dvh bg-black transition-opacity duration-500 ${
         fading ? 'opacity-0' : 'opacity-100'
       }`}
     >
